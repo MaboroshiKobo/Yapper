@@ -1,17 +1,18 @@
 package org.maboroshi.yapper.command;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import java.util.ArrayList;
-import java.util.List;
+import io.papermc.paper.command.brigadier.Commands;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.annotations.Argument;
-import org.incendo.cloud.annotations.Command;
-import org.incendo.cloud.annotations.Permission;
-import org.incendo.cloud.annotations.suggestion.Suggestions;
-import org.incendo.cloud.context.CommandContext;
 import org.maboroshi.yapper.Yapper;
 import org.maboroshi.yapper.config.MessageConfig;
 
@@ -22,27 +23,45 @@ public class PrivateMessageCommand {
         this.plugin = plugin;
     }
 
-    @Suggestions("players")
-    public List<String> playerSuggestions(CommandContext<CommandSourceStack> context, String input) {
-        CommandSender sender = context.sender().getSender();
-        List<String> suggestions = new ArrayList<>();
+    public void attachTo(LiteralArgumentBuilder<CommandSourceStack> root) {
+        root.then(Commands.literal("whisper")
+                        .requires(src -> src.getSender().hasPermission("yapper.command.whisper"))
+                        .then(Commands.argument("recipient", StringArgumentType.word())
+                                .suggests(this::suggestPlayers)
+                                .then(Commands.argument("message", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            onWhisper(
+                                                    ctx.getSource(),
+                                                    StringArgumentType.getString(ctx, "recipient"),
+                                                    StringArgumentType.getString(ctx, "message"));
+                                            return Command.SINGLE_SUCCESS;
+                                        }))))
+                .then(Commands.literal("reply")
+                        .requires(src -> src.getSender().hasPermission("yapper.command.reply"))
+                        .then(Commands.argument("message", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    onReply(ctx.getSource(), StringArgumentType.getString(ctx, "message"));
+                                    return Command.SINGLE_SUCCESS;
+                                })));
+    }
+
+    private CompletableFuture<Suggestions> suggestPlayers(
+            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        CommandSender sender = context.getSource().getSender();
+        String remaining = builder.getRemainingLowerCase();
 
         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
             if (sender instanceof Player player && !player.canSee(onlinePlayer)) {
                 continue;
             }
-            suggestions.add(onlinePlayer.getName());
+            if (onlinePlayer.getName().toLowerCase().startsWith(remaining)) {
+                builder.suggest(onlinePlayer.getName());
+            }
         }
-        return suggestions;
+        return builder.buildFuture();
     }
 
-    @Command("yapper whisper <recipient> <message>")
-    @Permission("yapper.command.whisper")
-    public void onWhisper(
-            CommandSourceStack source,
-            @Argument(value = "recipient", suggestions = "players") String recipientName,
-            @Argument("message") String[] messageArgs) {
-
+    public void onWhisper(CommandSourceStack source, String recipientName, String rawMessage) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -58,13 +77,10 @@ public class PrivateMessageCommand {
             return;
         }
 
-        String rawMessage = String.join(" ", messageArgs);
         plugin.getPrivateMessageManager().sendPrivateMessage(player, recipient, rawMessage);
     }
 
-    @Command("yapper reply <message>")
-    @Permission("yapper.command.reply")
-    public void onReply(CommandSourceStack source, @Argument("message") String[] messageArgs) {
+    public void onReply(CommandSourceStack source, String rawMessage) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -73,7 +89,6 @@ public class PrivateMessageCommand {
             return;
         }
 
-        String rawMessage = String.join(" ", messageArgs);
         plugin.getPrivateMessageManager().reply(player, rawMessage);
     }
 }

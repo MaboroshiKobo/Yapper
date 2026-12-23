@@ -1,18 +1,19 @@
 package org.maboroshi.yapper.command;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import java.util.ArrayList;
-import java.util.List;
+import io.papermc.paper.command.brigadier.Commands;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.incendo.cloud.annotations.Argument;
-import org.incendo.cloud.annotations.Command;
-import org.incendo.cloud.annotations.Permission;
-import org.incendo.cloud.annotations.suggestion.Suggestions;
-import org.incendo.cloud.context.CommandContext;
 import org.maboroshi.yapper.Yapper;
 import org.maboroshi.yapper.config.ChannelTemplate;
 import org.maboroshi.yapper.config.MessageConfig;
@@ -24,25 +25,84 @@ public class ChannelCommand {
         this.plugin = plugin;
     }
 
-    @Suggestions("channels")
-    public List<String> channelSuggestions(CommandContext<CommandSourceStack> context, String input) {
-        CommandSender sender = context.sender().getSender();
-        List<String> suggestions = new ArrayList<>();
+    public void attachTo(LiteralArgumentBuilder<CommandSourceStack> root) {
+        root.then(Commands.literal("channels")
+                        .requires(src -> src.getSender().hasPermission("yapper.command.channel.list"))
+                        .executes(ctx -> {
+                            onChannelList(ctx.getSource());
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("channel")
+                        .then(Commands.literal("list")
+                                .requires(src -> src.getSender().hasPermission("yapper.command.channel.list"))
+                                .executes(ctx -> {
+                                    onChannelList(ctx.getSource());
+                                    return Command.SINGLE_SUCCESS;
+                                }))
+                        .then(Commands.literal("hide")
+                                .requires(src -> src.getSender().hasPermission("yapper.command.channel.hide"))
+                                .then(Commands.argument("channelId", StringArgumentType.word())
+                                        .suggests(this::suggestChannels)
+                                        .executes(ctx -> {
+                                            onChannelHide(
+                                                    ctx.getSource(), StringArgumentType.getString(ctx, "channelId"));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.literal("show")
+                                .requires(src -> src.getSender().hasPermission("yapper.command.channel.show"))
+                                .then(Commands.argument("channelId", StringArgumentType.word())
+                                        .suggests(this::suggestChannels)
+                                        .executes(ctx -> {
+                                            onChannelShow(
+                                                    ctx.getSource(), StringArgumentType.getString(ctx, "channelId"));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.literal("info")
+                                .requires(src -> src.getSender().hasPermission("yapper.command.channel.info"))
+                                .executes(ctx -> {
+                                    onChannelInfo(ctx.getSource(), null);
+                                    return Command.SINGLE_SUCCESS;
+                                })
+                                .then(Commands.argument("channelId", StringArgumentType.word())
+                                        .suggests(this::suggestChannels)
+                                        .executes(ctx -> {
+                                            onChannelInfo(
+                                                    ctx.getSource(), StringArgumentType.getString(ctx, "channelId"));
+                                            return Command.SINGLE_SUCCESS;
+                                        })))
+                        .then(Commands.argument("channelId", StringArgumentType.word())
+                                .requires(src -> src.getSender().hasPermission("yapper.command.channel.use"))
+                                .suggests(this::suggestChannels)
+                                .executes(ctx -> {
+                                    onChannelAction(
+                                            ctx.getSource(), StringArgumentType.getString(ctx, "channelId"), null);
+                                    return Command.SINGLE_SUCCESS;
+                                })
+                                .then(Commands.argument("message", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            onChannelAction(
+                                                    ctx.getSource(),
+                                                    StringArgumentType.getString(ctx, "channelId"),
+                                                    StringArgumentType.getString(ctx, "message"));
+                                            return Command.SINGLE_SUCCESS;
+                                        }))));
+    }
 
-        for (Map.Entry<String, ChannelTemplate> entry :
-                plugin.getConfigManager().getChannels().entrySet()) {
-            String channelId = entry.getKey();
-            if (sender.hasPermission("yapper.channel." + channelId + ".view")) {
-                suggestions.add(channelId);
+    private CompletableFuture<Suggestions> suggestChannels(
+            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        CommandSender sender = context.getSource().getSender();
+        String remaining = builder.getRemainingLowerCase();
+
+        for (String channelId : plugin.getConfigManager().getChannels().keySet()) {
+            if (channelId.toLowerCase().startsWith(remaining)
+                    && sender.hasPermission("yapper.channel." + channelId + ".view")) {
+                builder.suggest(channelId);
             }
         }
 
-        return suggestions;
+        return builder.buildFuture();
     }
 
-    @Command("yapper channels")
-    @Command("yapper channel list")
-    @Permission("yapper.command.channel.list")
     public void onChannelList(CommandSourceStack source) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
@@ -64,10 +124,7 @@ public class ChannelCommand {
         }
     }
 
-    @Command("yapper channel hide <channelId>")
-    @Permission("yapper.command.channel.hide")
-    public void onChannelHide(
-            CommandSourceStack source, @Argument(value = "channelId", suggestions = "channels") String channelId) {
+    public void onChannelHide(CommandSourceStack source, String channelId) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -106,10 +163,7 @@ public class ChannelCommand {
                 Placeholder.parsed("channel_id", channelId));
     }
 
-    @Command("yapper channel show <channelId>")
-    @Permission("yapper.command.channel.show")
-    public void onChannelShow(
-            CommandSourceStack source, @Argument(value = "channelId", suggestions = "channels") String channelId) {
+    public void onChannelShow(CommandSourceStack source, String channelId) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -148,10 +202,7 @@ public class ChannelCommand {
                 Placeholder.parsed("channel_id", channelId));
     }
 
-    @Command("yapper channel info [channelId]")
-    @Permission("yapper.command.channel.info")
-    public void onChannelInfo(
-            CommandSourceStack source, @Argument(value = "channelId", suggestions = "channels") String channelId) {
+    public void onChannelInfo(CommandSourceStack source, String channelId) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -195,13 +246,7 @@ public class ChannelCommand {
         sender.sendRichMessage(msgConfig.channels.infoStatus, basePlaceholders);
     }
 
-    @Command("yapper channel <channelId> [message]")
-    @Permission("yapper.command.channel.use")
-    public void onChannelAction(
-            CommandSourceStack source,
-            @Argument(value = "channelId", suggestions = "channels") String channelId,
-            @Argument("message") String[] messageArgs) {
-
+    public void onChannelAction(CommandSourceStack source, String channelId, String rawMessage) {
         CommandSender sender = source.getSender();
         MessageConfig msgConfig = plugin.getConfigManager().getMessageConfig();
 
@@ -229,7 +274,7 @@ public class ChannelCommand {
             return;
         }
 
-        if (messageArgs == null || messageArgs.length == 0) {
+        if (rawMessage == null || rawMessage.isBlank()) {
             plugin.getSessionManager().setPlayerChannel(player, channelId);
             player.sendRichMessage(
                     msgConfig.channels.switchChannel,
@@ -239,7 +284,6 @@ public class ChannelCommand {
             return;
         }
 
-        String rawMessage = String.join(" ", messageArgs);
         plugin.getSessionManager().setTempChannelOverride(player, channelId);
         player.chat(rawMessage);
     }

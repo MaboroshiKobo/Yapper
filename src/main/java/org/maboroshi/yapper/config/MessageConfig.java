@@ -21,9 +21,6 @@ public class MessageConfig {
     @Comment("Core plugin command executions and administrative feedback responses.")
     public CommandMessages commands = new CommandMessages();
 
-    @Comment("The informational menu headers and descriptive syntax layouts.")
-    public HelpMessages help = new HelpMessages();
-
     @Comment("Active channel switching notifications and interaction responses.")
     public ChannelMessages channels = new ChannelMessages();
 
@@ -47,21 +44,6 @@ public class MessageConfig {
     }
 
     @Configuration
-    public static class HelpMessages {
-        @Comment("The structural header text for the central assistance layout directory.")
-        public String header = "<prefix> <gray>Command Help</gray>";
-
-        @Comment("Description for the standard plugin version information command.")
-        public String about = "<prefix> /yapper about <gray>- Shows plugin info and version</gray>";
-
-        @Comment("Description for displaying the operational commands list directory.")
-        public String help = "<prefix> /yapper help <gray>- Shows this help menu</gray>";
-
-        @Comment("Description for the system configuration refresh command.")
-        public String reload = "<prefix> /yapper reload <gray>- Reloads plugin configuration</gray>";
-    }
-
-    @Configuration
     public static class ChannelMessages {
         @Comment("The notification sent directly to a player showing their current focused channel.")
         public String currentChannel =
@@ -71,7 +53,7 @@ public class MessageConfig {
         public String switchChannel = "<prefix> Switched active channel to <light_purple><channel></light_purple>.";
 
         @Comment("Message sent when a specified channel cannot be found.")
-        public String notFound = "<prefix> Channel <red><channel_id></red> does not exist.</red>";
+        public String notFound = "<prefix> Channel <red><channel_id></red> does not exist.";
 
         @Comment("Message sent when a player lacks permission to view a channel.")
         public String noPermissionView =

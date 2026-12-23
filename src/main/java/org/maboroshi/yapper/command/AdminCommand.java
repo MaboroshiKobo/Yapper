@@ -1,10 +1,11 @@
 package org.maboroshi.yapper.command;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.command.CommandSender;
-import org.incendo.cloud.annotations.Command;
-import org.incendo.cloud.annotations.Permission;
 import org.maboroshi.yapper.Yapper;
 import org.maboroshi.yapper.config.MessageConfig;
 
@@ -15,10 +16,34 @@ public class AdminCommand {
         this.plugin = plugin;
     }
 
-    @Command("yapper")
-    @Command("yapper about")
-    @Command("yapper version")
-    @Permission("yapper.command")
+    public void attachTo(LiteralArgumentBuilder<CommandSourceStack> root) {
+        root.executes(ctx -> {
+                    if (!ctx.getSource().getSender().hasPermission("yapper.command")) {
+                        return Command.SINGLE_SUCCESS;
+                    }
+                    onAbout(ctx.getSource());
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(Commands.literal("about")
+                        .requires(src -> src.getSender().hasPermission("yapper.command"))
+                        .executes(ctx -> {
+                            onAbout(ctx.getSource());
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("version")
+                        .requires(src -> src.getSender().hasPermission("yapper.command"))
+                        .executes(ctx -> {
+                            onAbout(ctx.getSource());
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("reload")
+                        .requires(src -> src.getSender().hasPermission("yapper.command.reload"))
+                        .executes(ctx -> {
+                            onReload(ctx.getSource());
+                            return Command.SINGLE_SUCCESS;
+                        }));
+    }
+
     public void onAbout(CommandSourceStack source) {
         CommandSender commandSender = source.getSender();
         MessageConfig messageConfig = plugin.getConfigManager().getMessageConfig();
@@ -33,8 +58,6 @@ public class AdminCommand {
                 Placeholder.parsed("authors", authors));
     }
 
-    @Command("yapper reload")
-    @Permission("yapper.command.reload")
     public void onReload(CommandSourceStack source) {
         CommandSender commandSender = source.getSender();
         MessageConfig messageConfig = plugin.getConfigManager().getMessageConfig();

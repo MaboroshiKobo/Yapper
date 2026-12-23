@@ -1,15 +1,14 @@
 package org.maboroshi.yapper;
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import github.scarsz.discordsrv.DiscordSRV;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import java.util.List;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.incendo.cloud.annotations.AnnotationParser;
-import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.paper.PaperCommandManager;
 import org.maboroshi.yapper.command.AdminCommand;
 import org.maboroshi.yapper.command.ChannelCommand;
 import org.maboroshi.yapper.command.PrivateMessageCommand;
@@ -32,7 +31,6 @@ public final class Yapper extends JavaPlugin {
     private SessionManager sessionManager;
     private PrivateMessageManager privateMessageManager;
     private ChatLogger chatLogger;
-    private PaperCommandManager<CommandSourceStack> commandManager;
     private ChatListener chatListener;
 
     @Override
@@ -58,15 +56,18 @@ public final class Yapper extends JavaPlugin {
         getServer().getPluginManager().registerEvents(chatListener, this);
         getServer().getPluginManager().registerEvents(new InventoryListener(), this);
 
-        this.commandManager = PaperCommandManager.builder()
-                .executionCoordinator(ExecutionCoordinator.simpleCoordinator())
-                .buildOnEnable(this);
+        AdminCommand adminCommand = new AdminCommand(this);
+        ChannelCommand channelCommand = new ChannelCommand(this);
+        PrivateMessageCommand privateMessageCommand = new PrivateMessageCommand(this);
 
-        AnnotationParser<CommandSourceStack> annotationParser =
-                new AnnotationParser<>(commandManager, CommandSourceStack.class);
+        this.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("yapper");
+            adminCommand.attachTo(root);
+            channelCommand.attachTo(root);
+            privateMessageCommand.attachTo(root);
 
-        List.of(new AdminCommand(this), new ChannelCommand(this), new PrivateMessageCommand(this))
-                .forEach(annotationParser::parse);
+            event.registrar().register(root.build(), "Yapper main command");
+        });
 
         if (Bukkit.getPluginManager().isPluginEnabled("DiscordSRV")) {
             DiscordSRV.api.subscribe(new DiscordSRVHook(this));
